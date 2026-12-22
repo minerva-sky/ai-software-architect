@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+#### `node tools/cli.js …` works from the repo root (#79)
+`validate`, `validate-adr`, `count` and `version-check` resolved their default paths against the cwd (`../.architecture`, `../AGENTS.md`), so they only worked from inside `tools/`, while README, `agents/*.md` footers and `.claude/settings.json` document the root form. Defaults now anchor on the script's location; explicit path arguments stay cwd-relative. `count` checks its AGENTS.md/CLAUDE.md targets by resolved path and reuses the count it just took instead of reading each file twice. `tools/test/cli-cwd.test.js` runs each command from both directories and expects identical output.
+
 ## [1.7.0] - 2026-12-17
 
 ### Added

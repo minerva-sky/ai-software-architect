@@ -18,6 +18,14 @@ npm install
 
 ## Usage
 
+These are maintenance tools for this framework repository. Run them as
+`npm run <command>` from `tools/`, or as `node tools/cli.js <command>` from the
+repository root; both read the same files. With no arguments, `validate`,
+`validate-adr`, `count` and `version-check` read this checkout's
+`.architecture/`, `AGENTS.md` and `CLAUDE.md`, wherever you run them from. Paths
+you pass explicitly are relative to your current directory, so the `../` in the
+examples below assumes you are in `tools/`.
+
 ### Validate Links
 
 Check all markdown links in `.architecture/`:

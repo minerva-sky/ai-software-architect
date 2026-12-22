@@ -9,6 +9,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve, basename, dirname } from 'node:path';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { validateLinks, checkLinks } from './lib/link-validator.js';
 import { countInstructions } from './lib/instruction-counter.js';
 import { validateAdr, validateSupersession } from './lib/adr-validator.js';
@@ -20,6 +21,16 @@ import { stripInternalProvenance } from './lib/roster-seeding.js';
 import { resolveSubagentPaths } from './lib/project-root.js';
 
 const [,, command, ...args] = process.argv;
+
+// Defaults for the framework-maintenance commands (validate, validate-adr,
+// count, version-check) point at this repo, so anchor them on the script's
+// own location rather than the cwd: `node tools/cli.js …` from the repo root
+// and `npm run …` from tools/ must read the same files. Explicit path
+// arguments stay cwd-relative, as a user expects.
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_ARCHITECTURE_DIR = join(REPO_ROOT, '.architecture');
+const DEFAULT_AGENTS_MD = join(REPO_ROOT, 'AGENTS.md');
+const DEFAULT_CLAUDE_MD = join(REPO_ROOT, 'CLAUDE.md');
 
 const COMMANDS = {
   validate: validateCommand,
@@ -54,7 +65,7 @@ async function main() {
  * Validate markdown links in documentation
  */
 function validateCommand(args) {
-  const dir = args[0] || '../.architecture';
+  const dir = args[0] || DEFAULT_ARCHITECTURE_DIR;
   const basePath = resolve(dir);
 
   console.log(`\n📋 Validating links in ${basePath}...\n`);
@@ -99,7 +110,7 @@ function validateCommand(args) {
 function validateAdrCommand(args) {
   const targets = args.length > 0
     ? args.map(a => resolve(a))
-    : findAdrFiles(resolve('../.architecture/decisions/adrs'));
+    : findAdrFiles(join(DEFAULT_ARCHITECTURE_DIR, 'decisions', 'adrs'));
 
   let totalFailed = 0;
 
@@ -287,11 +298,12 @@ function seedMembersCommand(args) {
  * Count instructions in key documentation files
  */
 function countCommand(args) {
-  const files = args.length > 0 ? args : ['../AGENTS.md', '../CLAUDE.md'];
+  const files = args.length > 0 ? args : [DEFAULT_AGENTS_MD, DEFAULT_CLAUDE_MD];
 
   console.log(`\n📊 Counting instructions...\n`);
 
   let grandTotal = 0;
+  const totals = new Map();
 
   for (const file of files) {
     const path = resolve(file);
@@ -307,15 +319,17 @@ function countCommand(args) {
     console.log(`  Total:         ${result.total}`);
     console.log('');
 
+    totals.set(path, result.total);
     grandTotal += result.total;
   }
 
   console.log(`Grand Total: ${grandTotal}\n`);
 
-  // Check against targets
-  if (files.includes('../AGENTS.md')) {
-    const agentsContent = readFileSync(resolve('../AGENTS.md'), 'utf8');
-    const agentsCount = countInstructions(agentsContent).total;
+  // Check against targets. Compare resolved paths, so `count ../AGENTS.md`
+  // from tools/ and `count AGENTS.md` from the root both hit the check.
+  const resolved = new Set(files.map(f => resolve(f)));
+  if (resolved.has(DEFAULT_AGENTS_MD)) {
+    const agentsCount = totals.get(DEFAULT_AGENTS_MD);
     if (agentsCount > 150) {
       console.log(`⚠️  AGENTS.md exceeds target (${agentsCount} > 150)\n`);
       process.exit(1);
@@ -324,9 +338,8 @@ function countCommand(args) {
     }
   }
 
-  if (files.includes('../CLAUDE.md')) {
-    const claudeContent = readFileSync(resolve('../CLAUDE.md'), 'utf8');
-    const claudeCount = countInstructions(claudeContent).total;
+  if (resolved.has(DEFAULT_CLAUDE_MD)) {
+    const claudeCount = totals.get(DEFAULT_CLAUDE_MD);
     if (claudeCount > 30) {
       console.log(`⚠️  CLAUDE.md exceeds target (${claudeCount} > 30)\n`);
       process.exit(1);
@@ -345,7 +358,7 @@ function versionCheckCommand() {
 
   const entries = FRAMEWORK_VERSION_SOURCES.map(src => ({
     label: src.label,
-    version: src.read(readFileSync(resolve('..', src.file), 'utf8')),
+    version: src.read(readFileSync(join(REPO_ROOT, src.file), 'utf8')),
   }));
 
   const result = checkConsistency(entries);
@@ -423,7 +436,7 @@ function helpCommand() {
 Documentation Governance Tools
 
 Usage:
-  npm run validate [dir]                   Validate markdown links (default: ../.architecture)
+  npm run validate [dir]                   Validate markdown links (default: this framework checkout's .architecture/)
   node cli.js validate-adr [files...]      Validate ADRs against template rules
   node cli.js generate-subagents [--check] [--root <dir>]
                                            Generate subagents from the nearest .architecture/members.yml
@@ -432,7 +445,7 @@ Usage:
   node cli.js find-adrs --query <q> [--file <path>] [--project <dir>] [--json]
                                            Find the ADRs that govern a question or file
   node cli.js seed-members <src> <dest>    Copy members.yml minus framework-internal motivated_by refs
-  npm run count [files...]                 Count instructions (default: ../AGENTS.md ../CLAUDE.md)
+  npm run count [files...]                 Count instructions (default: this checkout's AGENTS.md CLAUDE.md)
   node cli.js version-check                Verify one framework version across all channels (ADR-011)
 
 Examples:
