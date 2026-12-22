@@ -445,7 +445,7 @@ Usage:
   node cli.js find-adrs --query <q> [--file <path>] [--project <dir>] [--json]
                                            Find the ADRs that govern a question or file
   node cli.js seed-members <src> <dest>    Copy members.yml minus framework-internal motivated_by refs
-  npm run count [files...]                 Count instructions (default: this checkout's AGENTS.md CLAUDE.md)
+  npm run count [files...]                 Count instructions (default: AGENTS.md and CLAUDE.md in this framework checkout)
   node cli.js version-check                Verify one framework version across all channels (ADR-011)
 
 Examples:
